@@ -1,0 +1,102 @@
+name: Fresher Job Bot
+
+# Wakes up about every 15 minutes (GitHub may delay scheduled runs a little),
+# answers waiting Telegram commands, runs the job / hackathon / walk-in checks
+# that are due, and saves the database back into this repository.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: fresher-job-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Get the bot's code
+        # The code lives in the private repo fresher-job-bot-src (read with the SRC_TOKEN secret).
+        # Until that secret exists, the code in this repo is used.
+        env:
+          SRC_TOKEN: ${{ secrets.SRC_TOKEN }}
+        run: |
+          if [ -n "$SRC_TOKEN" ]; then
+            git clone -q --depth 1 "https://x-access-token:${SRC_TOKEN}@github.com/ayyappareddynandipati/fresher-job-bot-src.git" _code
+            echo "CODE=$PWD/_code" >> "$GITHUB_ENV"; echo "Using private code repo"
+          else
+            echo "CODE=$PWD" >> "$GITHUB_ENV"; echo "Using code in this repo"
+          fi
+
+      - name: Check secrets
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_OWNER_ID: ${{ secrets.TELEGRAM_OWNER_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then echo "::error::Secret TELEGRAM_BOT_TOKEN is missing. Add it in Settings > Secrets and variables > Actions."; exit 1; fi
+          if [ -z "$TELEGRAM_OWNER_ID" ]; then echo "::error::Secret TELEGRAM_OWNER_ID is missing. Add it in Settings > Secrets and variables > Actions."; exit 1; fi
+          echo "Secrets OK"
+
+      - name: Unlock database
+        run: node "$CODE/src/vault.js" open
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+
+      - name: Run bot once
+        run: node --disable-warning=ExperimentalWarning "$CODE/src/index.js"
+        env:
+          RUN_ONCE: '1'
+          DB_FILE: data/jobs.db
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_OWNER_ID: ${{ secrets.TELEGRAM_OWNER_ID }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          JOOBLE_KEY: ${{ secrets.JOOBLE_KEY }}
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          SYNC_URL: https://fjr-sync.ayyappareddynandipati.workers.dev
+
+      - name: Save database
+        if: always()
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+        run: |
+          git config user.name "fresher-job-bot"
+          git config user.email "fresher-job-bot@users.noreply.github.com"
+          if [ ! -f data/jobs.db ]; then echo "No database yet"; exit 0; fi
+          if [ -n "$SITE_PASSWORD" ]; then
+            # Locked: only the encrypted copies go into the public repo.
+            node "$CODE/src/vault.js" seal
+            git rm -q --cached --ignore-unmatch data/jobs.db data.json docs/data.json docs/data.enc.json
+            git add data/jobs.db.enc data.enc.json
+          else
+            git add data/jobs.db data.json 2>/dev/null || git add data/jobs.db
+          fi
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Update job database [skip ci]"
+          for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
+          exit 1
+      - name: Tell me on Telegram if this failed
+        if: failure()
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_OWNER_ID }}
+        run: |
+          [ -z "$TOKEN" ] && exit 0
+          curl -s -X POST "https://api.telegram.org/bot$TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$CHAT" \
+            --data-urlencode "text=⚠️ The job bot run failed. Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > /dev/null

@@ -1,0 +1,56 @@
+# Rebuilds the website from the code (web/ in the private code repo) and publishes the built files here.
+# Run it from Actions → Build website → Run workflow after changing the website code.
+name: Build website
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: build-web
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Get the bot's code
+        # The code lives in the private repo fresher-job-bot-src (read with the SRC_TOKEN secret).
+        # Until that secret exists, the code in this repo is used.
+        env:
+          SRC_TOKEN: ${{ secrets.SRC_TOKEN }}
+        run: |
+          if [ -n "$SRC_TOKEN" ]; then
+            git clone -q --depth 1 "https://x-access-token:${SRC_TOKEN}@github.com/ayyappareddynandipati/fresher-job-bot-src.git" _code
+            echo "CODE=$PWD/_code" >> "$GITHUB_ENV"; echo "Using private code repo"
+          else
+            echo "CODE=$PWD" >> "$GITHUB_ENV"; echo "Using code in this repo"
+          fi
+
+      - run: cd "$CODE" && npm ci && npm run build:web
+      - name: Copy the built site here
+        run: |
+          [ "$CODE" = "$PWD" ] && exit 0
+          rm -rf assets && cp -r "$CODE/assets" . && cp "$CODE"/index.html "$CODE"/sw.js "$CODE"/manifest.webmanifest "$CODE"/icon-*.png "$CODE"/apple-touch-icon.png .
+      - name: Commit the built site
+        run: |
+          git config user.name "fresher-job-bot"
+          git config user.email "fresher-job-bot@users.noreply.github.com"
+          git add -A index.html assets sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable.png apple-touch-icon.png
+          git diff --cached --quiet && { echo "Site already up to date"; exit 0; }
+          git commit -m "Build website [skip ci]"
+          for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
+          exit 1
+      - name: Tell me on Telegram if this failed
+        if: failure()
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_OWNER_ID }}
+        run: |
+          [ -z "$TOKEN" ] && exit 0
+          curl -s -X POST "https://api.telegram.org/bot$TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$CHAT" \
+            --data-urlencode "text=⚠️ The website build failed. Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > /dev/null
