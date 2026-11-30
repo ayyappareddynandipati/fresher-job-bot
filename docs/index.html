@@ -4,8 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Docs · Fresher Job Radar</title>
-<link rel="icon" href="../icon-192.png">
+<title>Fresher Job Radar</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11141c" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Job Radar">
 <style>
   :root { --bg: #f5f7fa; --panel: #fff; --ink: #111827; --ink-2: #4b5565; --line: rgba(17,24,39,.14); }
   @media (prefers-color-scheme: dark) { :root { --bg: #0b0d14; --panel: #11141c; --ink: #eef0f5; --ink-2: #a3a9b8; --line: rgba(238,240,245,.14); } }
@@ -31,7 +37,7 @@
 </form>
 <script>
 (async () => {
-  const KEY = 'fjr-pass', ENC = "docs.enc.json";
+  const KEY = 'fjr-pass', ENC = "app.enc.json";
   const b64 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
   async function open(enc, pass) {
     const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);

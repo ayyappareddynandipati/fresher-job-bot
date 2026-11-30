@@ -59,6 +59,7 @@ jobs:
           RUN_ONCE: '1'
           NODE_OPTIONS: --dns-result-order=ipv4first
           DB_FILE: data/jobs.db
+          SITE_DIR: docs
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_OWNER_ID: ${{ secrets.TELEGRAM_OWNER_ID }}
           ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
@@ -82,10 +83,10 @@ jobs:
           if [ -n "$SITE_PASSWORD" ]; then
             # Locked: only the encrypted copies go into the public repo.
             node "$CODE/src/vault.js" seal
-            git rm -q --cached --ignore-unmatch data/jobs.db data.json docs/data.json docs/data.enc.json
-            git add data/jobs.db.enc data.enc.json
+            git rm -q --cached --ignore-unmatch data/jobs.db data.json data.enc.json docs/data.json
+            git add data/jobs.db.enc docs/data.enc.json
           else
-            git add data/jobs.db data.json 2>/dev/null || git add data/jobs.db
+            git add data/jobs.db docs/data.json 2>/dev/null || git add data/jobs.db
           fi
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
           git commit -m "Update job database [skip ci]"
