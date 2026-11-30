@@ -1,5 +1,5 @@
 // Offline support: the page opens instantly and works without internet, showing the last data it loaded.
-const CACHE = 'fjr-v28';
+const CACHE = 'fjr-v29';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -12,7 +12,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   // Data and the page itself: network first (fresh), cached copy when offline. Data stays encrypted in the cache.
-  const fresh = /data(\.enc)?\.json$/.test(url.pathname) || req.mode === 'navigate';
+  const fresh = /(?:data|app|docs)(\.enc)?\.json$/.test(url.pathname) || req.mode === 'navigate';
   if (fresh) {
     const key = url.origin + url.pathname; // ignore the ?t= cache-buster
     e.respondWith(

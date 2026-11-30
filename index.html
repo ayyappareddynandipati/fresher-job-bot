@@ -2,12 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Fresher Job Radar · Ayyappa</title>
-<meta name="description" content="Fresher software jobs, Hyderabad hackathons and walk-ins found by my Telegram job bot.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Fresher Job Radar</title>
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#11141c" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -15,35 +12,58 @@
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Job Radar">
-
-  <script type="module" crossorigin src="./assets/index-B3rb1YO8.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-DUieJ587.css">
+<style>
+  :root { --bg: #f5f7fa; --panel: #fff; --ink: #111827; --ink-2: #4b5565; --line: rgba(17,24,39,.14); }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b0d14; --panel: #11141c; --ink: #eef0f5; --ink-2: #a3a9b8; --line: rgba(238,240,245,.14); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--ink); font: 16px/1.5 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  form { width: min(360px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 16px; font-weight: 600; }
+  input[type=password] { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink-2); margin: 12px 0; }
+  button { width: 100%; font: 500 15px inherit; font-family: inherit; padding: 10px; border: 0; border-radius: 8px; background: var(--ink); color: var(--panel); cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #e8961e; outline-offset: 2px; }
+  .err { color: #d9480f; font-size: 14px; min-height: 20px; margin: 8px 0 0; }
+  [hidden] { display: none !important; }
+</style>
 </head>
-<body class="locked">
-<header class="topbar">
-  <div class="bar-in">
-    <div class="brand">
-      <a href="#jobs" class="logo" aria-label="Fresher Job Radar — jobs">
-        <svg class="radar" viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="14" cy="14" r="7.5" fill="none" stroke="currentColor" stroke-width="1.5" opacity=".6"/><path d="M14 14 L22.8 5.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="19.5" cy="9" r="2.5" fill="var(--blip)"/></svg>
-        <span><b>Fresher Job Radar</b><small>Ayyappa’s job hunt · Hyderabad · Bangalore · Remote</small></span>
-      </a>
-      <div style="display:flex;gap:8px;align-items:center"><button class="install" id="install" hidden>Install app</button><div class="updated" id="updated">Loading…</div><button class="themebtn" id="themebtn" aria-label="Theme"></button><button class="menubtn" id="menubtn" aria-expanded="false" aria-controls="tabs"><span id="menulabel">Menu</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
-    </div>
-    <nav id="tabs" aria-label="Pages"></nav>
-  </div>
-</header>
-<div class="wrap">
-  <div class="sub">Fresher jobs, hackathons and walk-ins matched to my React · Node · MERN · ServiceNow profile — found and checked by my Telegram bot.</div>
-
-  <section class="stats" id="stats"></section>
-
-  <div id="gmailbar"></div>
-  <div class="filters" id="filters"></div>
-  <main id="view" class="list"></main>
-  <div class="syncbar" id="syncbar" hidden></div>
-
-  <footer><b>Website version 30 Nov, 7:29 pm</b> · Updated automatically by GitHub Actions about every 15–30 minutes · <a href="https://github.com/ayyappareddynandipati/fresher-job-bot">source code</a></footer>
-</div>
-
+<body>
+<form id="f" hidden>
+  <h1>Enter your site password</h1>
+  <input type="password" id="pw" autocomplete="current-password" aria-label="Site password" required>
+  <label><input type="checkbox" id="remember" checked> Remember on this device</label>
+  <button type="submit">Unlock</button>
+  <p class="err" id="err" role="alert"></p>
+</form>
+<script>
+(async () => {
+  const KEY = 'fjr-pass', ENC = "app.enc.json";
+  const b64 = (x) => Uint8Array.from(atob(x), (c) => c.charCodeAt(0));
+  async function open(enc, pass) {
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']);
+    const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(enc.salt), iterations: enc.iter || 200000 }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(enc.iv) }, key, b64(enc.ct)));
+  }
+  const show = (html) => { document.open(); document.write(html); document.close(); };
+  let enc;
+  try { enc = await (await fetch(ENC + '?v=' + Date.now(), { cache: 'no-store' })).json(); }
+  catch { document.getElementById('f').hidden = false; document.getElementById('err').textContent = 'Could not load. Check your connection and reload.'; return; }
+  let saved = null;
+  try { saved = localStorage.getItem(KEY) || sessionStorage.getItem(KEY); } catch {}
+  if (saved) { try { return show(await open(enc, saved)); } catch {} }
+  const f = document.getElementById('f');
+  f.hidden = false;
+  document.getElementById('pw').focus();
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pass = document.getElementById('pw').value;
+    try {
+      const html = await open(enc, pass);
+      try { sessionStorage.setItem(KEY, pass); if (document.getElementById('remember').checked) localStorage.setItem(KEY, pass); } catch {}
+      show(html);
+    } catch { document.getElementById('err').textContent = 'Wrong password. Use the same one as before (the SITE_PASSWORD secret).'; }
+  });
+})();
+</script>
 </body>
 </html>
