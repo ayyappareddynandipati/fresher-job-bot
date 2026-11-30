@@ -1,4 +1,4 @@
-# Rebuilds the website from the code (web/ in the private code repo) and publishes the built files here.
+# Rebuilds the website from the private code repo, seals it and the docs with the site password, and publishes them here.
 # Run it from Actions → Build website → Run workflow after changing the website code.
 name: Build website
 on:
@@ -31,15 +31,18 @@ jobs:
           fi
 
       - run: cd "$CODE" && npm ci && npm run build:web
-      - name: Copy the built site here
+      - name: Seal the website and docs with the site password and publish them here
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
         run: |
-          [ "$CODE" = "$PWD" ] && exit 0
-          rm -rf assets && cp -r "$CODE/assets" . && cp "$CODE"/index.html "$CODE"/sw.js "$CODE"/manifest.webmanifest "$CODE"/icon-*.png "$CODE"/apple-touch-icon.png .
+          [ -z "$SITE_PASSWORD" ] && { echo "::error::SITE_PASSWORD secret is missing"; exit 1; }
+          rm -rf assets
+          node "$CODE/scripts/seal-site.mjs" "$CODE" .
       - name: Commit the built site
         run: |
           git config user.name "fresher-job-bot"
           git config user.email "fresher-job-bot@users.noreply.github.com"
-          git add -A index.html assets sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable.png apple-touch-icon.png
+          git add -A index.html assets app.enc.json docs sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable.png apple-touch-icon.png
           git diff --cached --quiet && { echo "Site already up to date"; exit 0; }
           git commit -m "Build website [skip ci]"
           for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
