@@ -42,7 +42,7 @@ jobs:
         run: |
           git config user.name "fresher-job-bot"
           git config user.email "fresher-job-bot@users.noreply.github.com"
-          git add -A index.html assets app.enc.json docs sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable.png apple-touch-icon.png
+          git add -A index.html app.enc.json docs sw.js manifest.webmanifest icon-192.png icon-512.png icon-maskable.png apple-touch-icon.png
           git diff --cached --quiet && { echo "Site already up to date"; exit 0; }
           git commit -m "Build website [skip ci]"
           for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
