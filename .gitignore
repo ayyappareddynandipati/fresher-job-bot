@@ -1,9 +1,0 @@
-.env
-node_modules/
-data/*.db-wal
-data/*.db-shm
-data/*.log
-worker/wrangler.toml
-
-# private code checked out by the workflows
-_code/
