@@ -67,6 +67,7 @@ jobs:
           JOOBLE_KEY: ${{ secrets.JOOBLE_KEY }}
           RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
           APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          APIFY_FREE_USD: '10'   # your Apify account's monthly limit; LinkedIn posts stop just before it
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
