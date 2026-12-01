@@ -70,6 +70,7 @@ jobs:
           APIFY_FREE_USD: '10'   # Apify monthly limit on this account; LinkedIn posts stop just before it
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          APPLICANT_PHONE: ${{ secrets.APPLICANT_PHONE }}
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           SYNC_URL: https://fjr-sync.ayyappareddynandipati.workers.dev
 
