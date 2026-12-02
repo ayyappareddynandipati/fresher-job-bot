@@ -14,5 +14,5 @@ jobs:
             v="K$n"; key="${!v}"
             if [ -z "$key" ]; then echo "Account $n: not set"; continue; fi
             code=$(curl -s -o r.json -w '%{http_code}' -H "Authorization: Bearer $key" https://api.apify.com/v2/users/me/limits)
-            if [ "$code" = "200" ]; then echo "Account $n: YES (key works) $(python3 -c "import json;d=json.load(open('r.json'))['data']['current'];print('- used \$%.2f this cycle' % d['monthlyUsageUsd'])")"; else echo "Account $n: NO (HTTP $code)"; fi
+            if [ "$code" = "200" ]; then echo "Account $n: YES (key works) $(python3 -c "import json;D=json.load(open('r.json'))['data'];print('- used \$%.2f of its \$%s limit' % (D['current']['monthlyUsageUsd'], D['limits'].get('maxMonthlyUsageUsd')))")"; else echo "Account $n: NO (HTTP $code)"; fi
           done
