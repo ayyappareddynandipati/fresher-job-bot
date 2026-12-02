@@ -22,6 +22,7 @@
 </style>
 </head>
 <body>
+<p id="ld" style="color:var(--ink-2)">Loading…</p>
 <form id="f" hidden>
   <h1>Enter your site password</h1>
   <input type="password" id="pw" autocomplete="current-password" aria-label="Site password" required>
@@ -41,11 +42,12 @@
   const show = (html) => { document.open(); document.write(html); document.close(); };
   let enc;
   try { enc = await (await fetch(ENC + '?v=' + Date.now(), { cache: 'no-store' })).json(); }
-  catch { document.getElementById('f').hidden = false; document.getElementById('err').textContent = 'Could not load. Check your connection and reload.'; return; }
+  catch { document.getElementById('ld').hidden = true; document.getElementById('f').hidden = false; document.getElementById('err').textContent = 'Could not load. Check your connection and reload.'; return; }
   let saved = null;
   try { saved = localStorage.getItem(KEY) || sessionStorage.getItem(KEY); } catch {}
   if (saved) { try { return show(await open(enc, saved)); } catch {} }
   const f = document.getElementById('f');
+  document.getElementById('ld').hidden = true;
   f.hidden = false;
   document.getElementById('pw').focus();
   f.addEventListener('submit', async (e) => {
