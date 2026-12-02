@@ -1,0 +1,20 @@
+# Manual: build the Android app (APK) for the website. The APK is attached to the run as "FresherJobs-apk" (kept 3 days).
+name: Build Android app
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Get code
+        env:
+          SRC_TOKEN: ${{ secrets.SRC_TOKEN }}
+        run: git clone -q --depth 1 "https://x-access-token:${SRC_TOKEN}@github.com/ayyappareddynandipati/fresher-job-bot-src.git" _code
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Build
+        working-directory: _code/android
+        run: gradle --no-daemon assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../../FresherJobs.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: FresherJobs-apk, path: FresherJobs.apk, retention-days: 3 }
