@@ -4,6 +4,8 @@ on: workflow_dispatch
 jobs:
   apk:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Get code
         env:
@@ -18,3 +20,9 @@ jobs:
         run: gradle --no-daemon assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../../FresherJobs.apk
       - uses: actions/upload-artifact@v4
         with: { name: FresherJobs-apk, path: FresherJobs.apk, retention-days: 3 }
+      - name: Publish as a download (Releases → "app")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create app FresherJobs.apk -R "$GITHUB_REPOSITORY" --title "Fresher Jobs app" --notes "Android app for your job website. Download FresherJobs.apk on your phone and install it."
