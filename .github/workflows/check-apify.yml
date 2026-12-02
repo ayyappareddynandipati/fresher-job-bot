@@ -1,0 +1,18 @@
+# Manual check: are the Apify key secrets valid? Free (reads account info only); prints only yes/no and usage per account.
+name: Check Apify key
+on: workflow_dispatch
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          K1: ${{ secrets.APIFY_TOKEN }}
+          K2: ${{ secrets.APIFY_TOKEN_2 }}
+          K3: ${{ secrets.APIFY_TOKEN_3 }}
+        run: |
+          for n in 1 2 3; do
+            v="K$n"; key="${!v}"
+            if [ -z "$key" ]; then echo "Account $n: not set"; continue; fi
+            code=$(curl -s -o r.json -w '%{http_code}' -H "Authorization: Bearer $key" https://api.apify.com/v2/users/me/limits)
+            if [ "$code" = "200" ]; then echo "Account $n: YES (key works) $(python3 -c "import json;d=json.load(open('r.json'))['data']['current'];print('- used \$%.2f this cycle' % d['monthlyUsageUsd'])")"; else echo "Account $n: NO (HTTP $code)"; fi
+          done
