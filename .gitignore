@@ -1,0 +1,5 @@
+# Kept in the jobs-data release and on GitHub Pages, not in git
+data/
+docs/data.json
+docs/data.enc.json
+_code/

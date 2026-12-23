@@ -2,7 +2,7 @@ name: Fresher Job Bot
 
 # Wakes up about every 15 minutes (GitHub may delay scheduled runs a little),
 # answers waiting Telegram commands, runs the job / hackathon / walk-in checks
-# that are due, and saves the database back into this repository.
+# that are due, saves the database in the "jobs-data" release and publishes the website.
 on:
   schedule:
     - cron: '7,22,37,52 * * * *'
@@ -13,12 +13,16 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: write   # save the database release
+  pages: write      # publish the website
+  id-token: write   # required by deploy-pages
 
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
+    environment:
+      name: github-pages
     steps:
       - uses: actions/checkout@v4
 
@@ -43,15 +47,27 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_OWNER_ID: ${{ secrets.TELEGRAM_OWNER_ID }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ]; then echo "::error::Secret TELEGRAM_BOT_TOKEN is missing. Add it in Settings > Secrets and variables > Actions."; exit 1; fi
           if [ -z "$TELEGRAM_OWNER_ID" ]; then echo "::error::Secret TELEGRAM_OWNER_ID is missing. Add it in Settings > Secrets and variables > Actions."; exit 1; fi
+          if [ -z "$SITE_PASSWORD" ]; then echo "::error::Secret SITE_PASSWORD is missing. Without it the database can't be opened."; exit 1; fi
           echo "Secrets OK"
+
+      - name: Get the saved database
+        run: bash .github/scripts/database.sh restore
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Unlock database
         run: node "$CODE/src/vault.js" open
         env:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          OLD_SITE_PASSWORD: ${{ secrets.OLD_SITE_PASSWORD }}   # only while changing the password
+
+      # So the website is only published when this run made new data, never from an old committed file.
+      - name: Clear old website data
+        run: rm -f docs/data.enc.json
 
       - name: Run bot once
         run: node --disable-warning=ExperimentalWarning "$CODE/src/index.js"
@@ -85,22 +101,29 @@ jobs:
         if: always()
         env:
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "fresher-job-bot"
-          git config user.email "fresher-job-bot@users.noreply.github.com"
-          if [ ! -f data/jobs.db ]; then echo "No database yet"; exit 0; fi
-          if [ -n "$SITE_PASSWORD" ]; then
-            # Locked: only the encrypted copies go into the public repo.
-            node "$CODE/src/vault.js" seal
-            git rm -q --cached --ignore-unmatch data/jobs.db data.json data.enc.json docs/data.json
-            git add data/jobs.db.enc docs/data.enc.json
-          else
-            git add data/jobs.db docs/data.json 2>/dev/null || git add data/jobs.db
-          fi
-          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
-          git commit -m "Update job database [skip ci]"
-          for i in 1 2 3; do git pull --rebase -X theirs && git push && exit 0; sleep 5; done
-          exit 1
+          if [ ! -f data/jobs.db ]; then echo "No database to save"; exit 0; fi
+          node "$CODE/src/vault.js" seal
+          bash .github/scripts/database.sh save
+
+      # Publishes docs/ straight to GitHub Pages, so the website data is not committed either.
+      # Needs Settings > Pages > Source: GitHub Actions.
+      - name: Check for new website data
+        id: site
+        run: |
+          rm -f docs/data.json
+          if [ -f docs/data.enc.json ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "No website data, keeping the current site"; fi
+      - name: Pack website
+        if: steps.site.outputs.ready == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+          retention-days: 1
+      - name: Publish website
+        if: steps.site.outputs.ready == 'true'
+        uses: actions/deploy-pages@v5
+
       - name: Tell me on Telegram if this failed
         if: failure()
         env:

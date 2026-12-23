@@ -1,5 +1,6 @@
 # Rebuilds the website from the private code repo, seals it and the docs with the site password, and publishes them here.
 # Run it from Actions → Build website → Run workflow after changing the website code.
+# The next job-bot run (about 15 minutes) puts the new version online.
 name: Build website
 on:
   workflow_dispatch:
