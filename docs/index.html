@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Fresher Job Radar</title>
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#11141c" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Job Radar">
+<style>
+  :root { --bg: #f5f7fa; --panel: #fff; --ink: #111827; --ink-2: #4b5565; --line: rgba(17,24,39,.14); }
+  @media (prefers-color-scheme: dark) { :root { --bg: #0b0d14; --panel: #11141c; --ink: #eef0f5; --ink-2: #a3a9b8; --line: rgba(238,240,245,.14); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px; background: var(--bg); color: var(--ink); font: 16px/1.5 "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif; }
+  form { width: min(360px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 16px; font-weight: 600; }
+  input[type=password] { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); }
+  label { display: flex; gap: 8px; align-items: center; font-size: 14px; color: var(--ink-2); margin: 12px 0; }
+  button { width: 100%; font: 500 15px inherit; font-family: inherit; padding: 10px; border: 0; border-radius: 8px; background: var(--ink); color: var(--panel); cursor: pointer; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #e8961e; outline-offset: 2px; }
+  .err { color: #d9480f; font-size: 14px; min-height: 20px; margin: 8px 0 0; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<p id="ld" style="color:var(--ink-2)">Loading…</p>
+<form id="f" hidden>
+  <h1>Enter your site password</h1>
+  <input type="password" id="pw" autocomplete="current-password" aria-label="Site password" required>
+  <label><input type="checkbox" id="remember" checked> Remember on this device</label>
+  <button type="submit">Unlock</button>
+  <p class="err" id="err" role="alert"></p>
+</form>
+<script>
+(async () => {
+  // Unlocks the bot's encrypted data in the browser (AES-256-GCM, key from your password with PBKDF2-SHA256).
+// The password itself is never saved. "Remember on this device" keeps a key object that scripts can use but not read back,
+// plus the code that lets this page send changes to the bot.
+// scripts/seal-site.mjs copies this file into the password page, so it must not import anything.
+const LEGACY = 'fjr-pass'; // older versions saved the password itself under this name
+const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+async function makeKey(pass) {
+  const bytes = (s) => new TextEncoder().encode(s);
+  const hash = await crypto.subtle.digest('SHA-256', bytes('fjr-sync:' + pass));
+  return {
+    base: await crypto.subtle.importKey('raw', bytes(pass), 'PBKDF2', false, ['deriveKey']),
+    sync: [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join(''),
+  };
+}
+
+async function decryptText(enc, key) {
+  const aes = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b64(enc.salt), iterations: enc.iter || 200000 }, key.base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(enc.iv) }, aes, b64(enc.ct)));
+}
+
+// IndexedDB is the only browser storage that can hold a key object.
+function keyStore(mode, action) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('fjr', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('keys');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction('keys', mode);
+      const req = action(tx.objectStore('keys'));
+      tx.oncomplete = () => { db.close(); resolve(req.result); };
+      tx.onabort = () => { db.close(); reject(tx.error); };
+    };
+  });
+}
+
+// Keeps the key for this visit (the password page hands over to the app in the same window), and on the device if asked.
+async function keepKey(key, rememberIt) {
+  window.fjrKey = key;
+  if (rememberIt) await keyStore('readwrite', (s) => s.put(key, 'site')).catch(() => {});
+}
+
+async function savedKey() {
+  if (window.fjrKey) return window.fjrKey;
+  try {
+    const remembered = localStorage.getItem(LEGACY);
+    const pass = remembered || sessionStorage.getItem(LEGACY);
+    if (pass) {
+      await keepKey(await makeKey(pass), Boolean(remembered));
+      localStorage.removeItem(LEGACY);
+      sessionStorage.removeItem(LEGACY);
+      return window.fjrKey;
+    }
+  } catch { /* storage is blocked */ }
+  return keyStore('readonly', (s) => s.get('site')).catch(() => undefined);
+}
+
+  const ENC = "app.enc.json";
+  const show = (html) => { document.open(); document.write(html); document.close(); };
+  let enc;
+  try { enc = await (await fetch(ENC + '?v=' + Date.now(), { cache: 'no-store' })).json(); }
+  catch { document.getElementById('ld').hidden = true; document.getElementById('f').hidden = false; document.getElementById('err').textContent = 'Could not load. Check your connection and reload.'; return; }
+  const saved = await savedKey();
+  if (saved) { try { const html = await decryptText(enc, saved); window.fjrKey = saved; return show(html); } catch {} }
+  const f = document.getElementById('f');
+  document.getElementById('ld').hidden = true;
+  f.hidden = false;
+  document.getElementById('pw').focus();
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pass = document.getElementById('pw').value;
+    try {
+      const key = await makeKey(pass);
+      const html = await decryptText(enc, key);
+      await keepKey(key, document.getElementById('remember').checked);
+      show(html);
+    } catch { document.getElementById('err').textContent = 'Wrong password. Use the same one as before (the SITE_PASSWORD secret).'; }
+  });
+})();
+</script>
+</body>
+</html>

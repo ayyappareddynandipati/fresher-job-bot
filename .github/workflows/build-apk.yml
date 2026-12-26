@@ -1,0 +1,38 @@
+# Manual: build the Android app (APK) for the website. The APK is attached to the run as "FresherJobs-apk" (kept 3 days).
+name: Build Android app
+on: workflow_dispatch
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Get code
+        env:
+          SRC_TOKEN: ${{ secrets.SRC_TOKEN }}
+        run: git clone -q --depth 1 "https://x-access-token:${SRC_TOKEN}@github.com/ayyappareddynandipati/fresher-job-bot-src.git" _code
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Get the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then echo "::error::Secret ANDROID_KEYSTORE_BASE64 is missing. It is your release.keystore file as base64 text."; exit 1; fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+      - name: Build
+        working-directory: _code/android
+        env:
+          KEYSTORE_FILE: ${{ runner.temp }}/release.keystore
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease && cp app/build/outputs/apk/release/app-release.apk ../../FresherJobs.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: FresherJobs-apk, path: FresherJobs.apk, retention-days: 3 }
+      - name: Publish as a download (Releases → "app")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete app -y --cleanup-tag -R "$GITHUB_REPOSITORY" 2>/dev/null || true
+          gh release create app FresherJobs.apk -R "$GITHUB_REPOSITORY" --title "Fresher Jobs app" --notes "Android app for your job website. Download FresherJobs.apk on your phone and install it."

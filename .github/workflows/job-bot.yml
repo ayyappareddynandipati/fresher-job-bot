@@ -1,0 +1,154 @@
+name: Fresher Job Bot
+
+# Wakes up about every 15 minutes (GitHub may delay scheduled runs a little),
+# answers waiting Telegram commands, runs the job / hackathon / walk-in checks
+# that are due, saves the database in the "jobs-data" release and publishes the website.
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch: {}
+
+concurrency:
+  group: fresher-job-bot
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # save the database release
+  pages: write      # publish the website
+  id-token: write   # required by deploy-pages
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Get the bot's code
+        # The code lives in the private repo fresher-job-bot-src (read with the SRC_TOKEN secret).
+        # Until that secret exists, the code in this repo is used.
+        env:
+          SRC_TOKEN: ${{ secrets.SRC_TOKEN }}
+        run: |
+          if [ -n "$SRC_TOKEN" ]; then
+            git clone -q --depth 1 "https://x-access-token:${SRC_TOKEN}@github.com/ayyappareddynandipati/fresher-job-bot-src.git" _code
+            echo "CODE=$PWD/_code" >> "$GITHUB_ENV"; echo "Using private code repo"
+          else
+            echo "CODE=$PWD" >> "$GITHUB_ENV"; echo "Using code in this repo"
+          fi
+
+      - name: Check secrets
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_OWNER_ID: ${{ secrets.TELEGRAM_OWNER_ID }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then echo "::error::Secret TELEGRAM_BOT_TOKEN is missing. Add it in Settings > Secrets and variables > Actions."; exit 1; fi
+          if [ -z "$TELEGRAM_OWNER_ID" ]; then echo "::error::Secret TELEGRAM_OWNER_ID is missing. Add it in Settings > Secrets and variables > Actions."; exit 1; fi
+          if [ -z "$SITE_PASSWORD" ]; then echo "::error::Secret SITE_PASSWORD is missing. Without it the database can't be opened."; exit 1; fi
+          echo "Secrets OK"
+
+      - name: Get the saved database
+        run: bash .github/scripts/database.sh restore
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Unlock database
+        run: node "$CODE/src/vault.js" open
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          OLD_SITE_PASSWORD: ${{ secrets.OLD_SITE_PASSWORD }}   # only while changing the password
+
+      # So the website is only published when this run made new data, never from an old committed file.
+      - name: Clear old website data
+        run: rm -f docs/data.enc.json
+
+      - name: Run bot once
+        run: node --disable-warning=ExperimentalWarning "$CODE/src/index.js"
+        env:
+          RUN_ONCE: '1'
+          NODE_OPTIONS: --dns-result-order=ipv4first
+          DB_FILE: data/jobs.db
+          SITE_DIR: docs
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          FRIEND_BOT_TOKEN: ${{ secrets.FRIEND_BOT_TOKEN }}
+          GEMINI_API_KEY1: ${{ secrets.GEMINI_API_KEY1 }}
+          GEMINI_API_KEY2: ${{ secrets.GEMINI_API_KEY2 }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          TELEGRAM_OWNER_ID: ${{ secrets.TELEGRAM_OWNER_ID }}
+          ADZUNA_APP_ID: ${{ secrets.ADZUNA_APP_ID }}
+          ADZUNA_APP_KEY: ${{ secrets.ADZUNA_APP_KEY }}
+          JOOBLE_KEY: ${{ secrets.JOOBLE_KEY }}
+          RAPIDAPI_KEY: ${{ secrets.RAPIDAPI_KEY }}
+          CAREERJET_KEY: ${{ secrets.CAREERJET_KEY }}
+          APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
+          APIFY_TOKEN_2: ${{ secrets.APIFY_TOKEN_2 }}
+          APIFY_TOKEN_3: ${{ secrets.APIFY_TOKEN_3 }}
+          APIFY_FREE_USD: '10'   # Apify monthly limit on this account; LinkedIn posts stop just before it
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          APPLICANT_PHONE: ${{ secrets.APPLICANT_PHONE }}
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          SYNC_URL: https://fjr-sync.ayyappareddynandipati.workers.dev
+
+      - name: Save database
+        if: always()
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ ! -f data/jobs.db ]; then echo "No database to save"; exit 0; fi
+          node "$CODE/src/vault.js" seal
+          bash .github/scripts/database.sh save
+
+      # Publishes docs/ straight to GitHub Pages, so the website data is not committed either.
+      # Needs Settings > Pages > Source: GitHub Actions.
+      - name: Check for new website data
+        id: site
+        run: |
+          rm -f docs/data.json
+          if [ -f docs/data.enc.json ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "No website data, keeping the current site"; fi
+      - name: Pack website
+        if: steps.site.outputs.ready == 'true'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+          retention-days: 1
+      # GitHub sometimes can't find the packed website right after the upload ("No artifacts named github-pages").
+      # So the publish step gets three tries. Only the third one can fail the run.
+      - name: Publish website
+        id: publish1
+        if: steps.site.outputs.ready == 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Wait 30 seconds before the second try
+        if: steps.publish1.outcome == 'failure'
+        run: sleep 30
+      - name: Publish website (second try)
+        id: publish2
+        if: steps.publish1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      - name: Wait 60 seconds before the third try
+        if: steps.publish2.outcome == 'failure'
+        run: sleep 60
+      - name: Publish website (third try)
+        if: steps.publish2.outcome == 'failure'
+        uses: actions/deploy-pages@v5
+
+      - name: Tell me on Telegram if this failed
+        if: failure()
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_OWNER_ID }}
+        run: |
+          [ -z "$TOKEN" ] && exit 0
+          curl -s -X POST "https://api.telegram.org/bot$TOKEN/sendMessage" \
+            --data-urlencode "chat_id=$CHAT" \
+            --data-urlencode "text=⚠️ The job bot run failed. Details: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" > /dev/null
