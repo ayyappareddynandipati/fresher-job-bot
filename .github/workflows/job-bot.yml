@@ -96,6 +96,8 @@ jobs:
           APPLICANT_PHONE: ${{ secrets.APPLICANT_PHONE }}
           SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
           SYNC_URL: https://fjr-sync.ayyappareddynandipati.workers.dev
+          TRACKER_URL: ${{ secrets.TRACKER_URL }}
+          TRACKER_KEY: ${{ secrets.TRACKER_KEY }}
 
       - name: Save database
         if: always()
